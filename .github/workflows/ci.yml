@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    name: Lint & Unit Tests (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Ruff lint & format check
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Run pytest
+        run: pytest -v --cov=bot --cov-report=term-missing
+
+  docker-verify:
+    name: Docker Build & Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prepare dummy .env for compose & isolation check
+        run: |
+          cat <<'EOF' > .env
+          BOT_TOKEN=123456:CI_DUMMY_TOKEN
+          ADMIN_IDS=10001
+          EOF
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+
+      - name: Build Docker image
+        run: docker build -t tgbot-care:ci .
+
+      - name: Verify non-root user, isolation & cross-container volume persistence
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm --entrypoint id tgbot-care:ci -un)" = "appuser"
+          docker run --rm --entrypoint sh tgbot-care:ci -c '
+            test ! -e /app/.env
+            test ! -e /app/tests
+            test ! -w /app/bot
+          '
+          docker volume create ci_bot_data >/dev/null
+          trap 'docker volume rm -f ci_bot_data >/dev/null || true' EXIT
+          docker run --rm -v ci_bot_data:/app/data \
+            -e TZ=Asia/Shanghai -e BOT_TOKEN=123456:CI_SMOKE -e ADMIN_IDS=10001 \
+            --entrypoint python tgbot-care:ci -c '
+          import asyncio, time
+          from bot.config import load_config
+          from bot.main import create_bot
+          from bot.store import StateStore
+
+          tz_offset = time.strftime("%z")
+          assert tz_offset == "+0800", f"unexpected tz: {tz_offset}"
+          cfg = load_config()
+          store = StateStore(cfg.state_file)
+          store.ensure_writable()
+          store.load()
+          asyncio.run(store.set_enabled(False))
+          bot = create_bot(cfg)
+          assert bot is not None
+          '
+          docker run --rm -v ci_bot_data:/app/data \
+            -e BOT_TOKEN=123456:CI_SMOKE -e ADMIN_IDS=10001 \
+            --entrypoint python tgbot-care:ci -c '
+          from bot.config import load_config
+          from bot.store import StateStore
+
+          store = StateStore(load_config().state_file)
+          store.load()
+          assert store.state.enabled is False
+          print("Docker smoke check passed!")
+          '
