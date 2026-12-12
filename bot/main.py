@@ -175,7 +175,9 @@ def _format_chat_entry(entry: ChatEntry) -> str:
 def _format_status(store: StateStore) -> str:
     state = store.state
     status_icon = "✅ 运行中" if state.enabled else "⏸ 已暂停"
-    source_line = _format_chat_entry(state.source) if state.source else "未设置（请使用 /set_source）"
+    source_line = (
+        _format_chat_entry(state.source) if state.source else "未设置（请使用 /set_source）"
+    )
 
     lines = [
         f"<b>当前状态：</b>{status_icon}",
@@ -214,7 +216,10 @@ def _check_group_media_warning(permissions: object) -> str:
         "can_send_other_messages",
     )
     if any(getattr(permissions, flag, None) is False for flag in media_flags):
-        return "\n⚠️ 提示：该群限制了部分媒体发送权限，建议将 Bot 设为群管理员以完整转发全部内容。"
+        return (
+            "\n⚠️ 提示：该群限制了部分媒体发送权限，"
+            "建议将 Bot 设为群管理员以完整转发全部内容。"
+        )
     return "\n💡 提示：建议将 Bot 设为群管理员，避免触发慢速模式限制。"
 
 
@@ -282,8 +287,9 @@ def build_dispatcher(
             await message.answer(f"❌ {html.escape(str(exc))}", parse_mode=ParseMode.HTML)
             return
         except TelegramAPIError as exc:
+            err_html = html.escape(str(exc))
             await message.answer(
-                f"❌ 无法访问该频道，请确认 Bot 已加入并设为管理员：\n<code>{html.escape(str(exc))}</code>",
+                f"❌ 无法访问该频道，请确认 Bot 已加入并设为管理员：\n<code>{err_html}</code>",
                 parse_mode=ParseMode.HTML,
             )
             return
@@ -294,7 +300,10 @@ def build_dispatcher(
 
         status = getattr(member, "status", None)
         if status not in {ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR}:
-            await message.answer("❌ 请先将 Bot 添加为该源频道的管理员。", parse_mode=ParseMode.HTML)
+            await message.answer(
+                "❌ 请先将 Bot 添加为该源频道的管理员。",
+                parse_mode=ParseMode.HTML,
+            )
             return
 
         old_source = store.state.source
@@ -335,8 +344,9 @@ def build_dispatcher(
             await message.answer(f"❌ {html.escape(str(exc))}", parse_mode=ParseMode.HTML)
             return
         except TelegramAPIError as exc:
+            err_html = html.escape(str(exc))
             await message.answer(
-                f"❌ 无法访问该频道，请确认 Bot 已设为管理员：\n<code>{html.escape(str(exc))}</code>",
+                f"❌ 无法访问该频道，请确认 Bot 已设为管理员：\n<code>{err_html}</code>",
                 parse_mode=ParseMode.HTML,
             )
             return
@@ -393,8 +403,9 @@ def build_dispatcher(
             await message.answer(f"❌ {html.escape(str(exc))}", parse_mode=ParseMode.HTML)
             return
         except TelegramAPIError as exc:
+            err_html = html.escape(str(exc))
             await message.answer(
-                f"❌ 无法访问该群组，请确认 Bot 已加入群组：\n<code>{html.escape(str(exc))}</code>",
+                f"❌ 无法访问该群组，请确认 Bot 已加入群组：\n<code>{err_html}</code>",
                 parse_mode=ParseMode.HTML,
             )
             return
