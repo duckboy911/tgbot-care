@@ -222,10 +222,11 @@ async def test_retry_after_isolation_and_exhaustion_alert(
     await store.add_target(ChatEntry(chat_id=-1003, title="目标C"))
 
     sleep_calls: list[float] = []
+    real_sleep = asyncio.sleep
 
     async def _fast_sleep(delay: float) -> None:
         sleep_calls.append(delay)
-        await asyncio.sleep(0)
+        await real_sleep(0)
 
     monkeypatch.setattr("bot.forwarder.asyncio.sleep", _fast_sleep)
 

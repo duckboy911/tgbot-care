@@ -34,7 +34,7 @@ from aiogram.types import (
 from bot.config import Config, load_config
 from bot.forwarder import Forwarder
 from bot.main import build_dispatcher, parse_chat_identifier
-from bot.store import StateStore
+from bot.store import ChatEntry, StateStore
 
 
 class FakeSession(BaseSession):
@@ -381,6 +381,48 @@ async def test_on_startup_notifies_each_admin_independently(tmp_path: Path) -> N
     assert len(session.sent_messages) == 1
     assert session.sent_messages[0].chat_id == 10002
     assert "机器人已启动" in session.sent_messages[0].text
+
+
+async def test_channel_post_routes_to_forwarder_and_shutdown_flushes(tmp_path: Path) -> None:
+    session = FakeSession()
+    bot = Bot(token="123456:TESTTOKEN", session=session)
+    config = Config(
+        bot_token="123456:TESTTOKEN",
+        admin_ids=(10001,),
+        state_file=tmp_path / "s.json",
+    )
+    store = StateStore(config.state_file)
+    store.load()
+    await store.set_source(ChatEntry(chat_id=-1001, title="源频道A"))
+    await store.add_target(ChatEntry(chat_id=-1002, title="目标频道B"))
+
+    forwarder = Forwarder(bot, store, config.admin_ids)
+    dp = build_dispatcher(config, store, forwarder)
+
+    copied: list[Any] = []
+    orig_make_request = session.make_request
+
+    async def _capture_copy(b: Bot, method: TelegramMethod[Any], timeout: int | None = None) -> Any:
+        if method.__api_method__ == "copyMessage":
+            copied.append(method)
+            return SimpleNamespace(message_id=77)
+        return await orig_make_request(b, method, timeout)
+
+    session.make_request = _capture_copy  # type: ignore[method-assign]
+
+    post = Message(
+        message_id=321,
+        date=datetime.now(tz=UTC),
+        chat=Chat(id=-1001, type=ChatType.CHANNEL, title="源频道A"),
+        text="带 #标签 的测试帖",
+    )
+    await dp.feed_update(bot, Update(update_id=99, channel_post=post))
+    await dp.emit_shutdown(bot=bot)
+
+    assert len(copied) == 1
+    assert copied[0].chat_id == -1002
+    assert copied[0].from_chat_id == -1001
+    assert copied[0].message_id == 321
 
 
 async def test_run_calls_delete_webhook_drop_pending_updates(
