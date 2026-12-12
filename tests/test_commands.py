@@ -274,9 +274,12 @@ async def test_commands_set_source_add_channel_add_group_and_del_target(tmp_path
     )
     assert [t.chat_id for t in store.state.targets] == [-1002]
 
-    # 3. /add_target_group 拒绝频道、拒绝禁言普通群、接受管理员话题群
+    # 3. /add_target_group 先校验类型（即便未加管理员也能提示改用 /add_target_channel）
+    session.chats["@pub_chan"] = SimpleNamespace(
+        id=-100999, type=ChatType.CHANNEL, title="公开频道", username="pub_chan"
+    )
     await dp.feed_update(
-        bot, _private_update(update_id=5, user_id=10001, text="/add_target_group -1002")
+        bot, _private_update(update_id=5, user_id=10001, text="/add_target_group @pub_chan")
     )
     assert "/add_target_channel" in session.sent_messages[-1].text
 
@@ -290,6 +293,11 @@ async def test_commands_set_source_add_channel_add_group_and_del_target(tmp_path
     )
     assert "General" in session.sent_messages[-1].text
     assert [t.chat_id for t in store.state.targets] == [-1002, -1003]
+
+    # /start 幂等补注册命令菜单
+    await dp.feed_update(bot, _private_update(update_id=13, user_id=10001, text="/start"))
+    assert len(session.set_commands_calls) == 1
+    assert "命令列表" in session.sent_messages[-1].text
 
     # 4. /status、/off、/on、/del_target 0 与正常移除
     await dp.feed_update(bot, _private_update(update_id=8, user_id=10001, text="/status"))

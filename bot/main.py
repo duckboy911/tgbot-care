@@ -198,11 +198,9 @@ def _chat_type_str(chat: ChatFullInfo) -> str:
     return str(raw.value if hasattr(raw, "value") else raw).lower()
 
 
-async def _fetch_chat_and_member(bot: Bot, identifier: int | str) -> tuple[ChatFullInfo, object]:
-    chat = await bot.get_chat(identifier)
+async def _fetch_bot_member(bot: Bot, chat_id: int) -> object:
     me = await bot.get_me()
-    member = await bot.get_chat_member(chat.id, me.id)
-    return chat, member
+    return await bot.get_chat_member(chat_id, me.id)
 
 
 def _check_group_media_warning(permissions: object) -> str:
@@ -249,7 +247,19 @@ def build_dispatcher(
     # 管理员私聊命令（~F.forward_origin 防止转发帖误触命令）
     # ============================================================
     @admin_router.message(~F.forward_origin, Command("start", "help"))
-    async def cmd_help(message: Message) -> None:
+    async def cmd_help(message: Message, bot: Bot) -> None:
+        if message.from_user is not None:
+            try:
+                await bot.set_my_commands(
+                    commands=ADMIN_COMMANDS,
+                    scope=BotCommandScopeChat(chat_id=message.from_user.id),
+                )
+            except Exception as exc:
+                logger.warning(
+                    "补注册管理员命令菜单失败 | admin_id=%d | err=%s",
+                    message.from_user.id,
+                    exc,
+                )
         await message.answer(HELP_TEXT, parse_mode=ParseMode.HTML)
 
     @admin_router.message(~F.forward_origin, Command("status"))
@@ -279,7 +289,7 @@ def build_dispatcher(
 
         try:
             identifier = parse_chat_identifier(raw_arg)
-            chat, member = await _fetch_chat_and_member(bot, identifier)
+            chat = await bot.get_chat(identifier)
         except ValueError as exc:
             await message.answer(f"❌ {html.escape(str(exc))}", parse_mode=ParseMode.HTML)
             return
@@ -293,6 +303,16 @@ def build_dispatcher(
 
         if _chat_type_str(chat) != "channel":
             await message.answer("❌ 源只能是频道，不能是群组。", parse_mode=ParseMode.HTML)
+            return
+
+        try:
+            member = await _fetch_bot_member(bot, chat.id)
+        except TelegramAPIError as exc:
+            err_html = html.escape(str(exc))
+            await message.answer(
+                f"❌ 无法检查 Bot 频道权限，请确认已设为管理员：\n<code>{err_html}</code>",
+                parse_mode=ParseMode.HTML,
+            )
             return
 
         status = getattr(member, "status", None)
@@ -336,7 +356,7 @@ def build_dispatcher(
 
         try:
             identifier = parse_chat_identifier(raw_arg)
-            chat, member = await _fetch_chat_and_member(bot, identifier)
+            chat = await bot.get_chat(identifier)
         except ValueError as exc:
             await message.answer(f"❌ {html.escape(str(exc))}", parse_mode=ParseMode.HTML)
             return
@@ -351,6 +371,16 @@ def build_dispatcher(
         if _chat_type_str(chat) != "channel":
             await message.answer(
                 "❌ 该目标不是频道；如需添加群组，请使用 <code>/add_target_group</code>。",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+
+        try:
+            member = await _fetch_bot_member(bot, chat.id)
+        except TelegramAPIError as exc:
+            err_html = html.escape(str(exc))
+            await message.answer(
+                f"❌ 无法检查 Bot 频道权限，请确认已设为管理员：\n<code>{err_html}</code>",
                 parse_mode=ParseMode.HTML,
             )
             return
@@ -395,7 +425,7 @@ def build_dispatcher(
 
         try:
             identifier = parse_chat_identifier(raw_arg)
-            chat, member = await _fetch_chat_and_member(bot, identifier)
+            chat = await bot.get_chat(identifier)
         except ValueError as exc:
             await message.answer(f"❌ {html.escape(str(exc))}", parse_mode=ParseMode.HTML)
             return
@@ -411,6 +441,16 @@ def build_dispatcher(
         if chat_type not in {"group", "supergroup"}:
             await message.answer(
                 "❌ 该目标不是群组；如需添加频道，请使用 <code>/add_target_channel</code>。",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+
+        try:
+            member = await _fetch_bot_member(bot, chat.id)
+        except TelegramAPIError as exc:
+            err_html = html.escape(str(exc))
+            await message.answer(
+                f"❌ 无法检查 Bot 群组权限，请确认 Bot 已加入群组：\n<code>{err_html}</code>",
                 parse_mode=ParseMode.HTML,
             )
             return

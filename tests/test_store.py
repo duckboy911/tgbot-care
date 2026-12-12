@@ -94,6 +94,9 @@ async def test_store_prevent_self_loop_and_duplicates(tmp_path: Path) -> None:
 async def test_store_remove_target_by_index_id_username_and_zero_guard(tmp_path: Path) -> None:
     store = StateStore(tmp_path / "state.json")
     store.load()
+    with pytest.raises(ValueError, match="当前目标列表为空"):
+        await store.remove_target(index=1)
+
     await store.add_target(ChatEntry(chat_id=-1002, title="B", username="TargetB"))
     await store.add_target(ChatEntry(chat_id=-1003, title="C", username="TargetC"))
     await store.add_target(ChatEntry(chat_id=-1004, title="D", username=None))

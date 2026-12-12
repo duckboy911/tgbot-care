@@ -232,6 +232,8 @@ class StateStore:
             removed: ChatEntry | None = None
 
             if index is not None:
+                if not candidate.targets:
+                    raise ValueError("当前目标列表为空")
                 if not (1 <= index <= len(candidate.targets)):
                     raise ValueError(f"目标序号超出范围（有效范围：1 ~ {len(candidate.targets)}）")
                 removed = candidate.targets.pop(index - 1)
