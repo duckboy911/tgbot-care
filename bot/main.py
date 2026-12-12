@@ -216,10 +216,7 @@ def _check_group_media_warning(permissions: object) -> str:
         "can_send_other_messages",
     )
     if any(getattr(permissions, flag, None) is False for flag in media_flags):
-        return (
-            "\n⚠️ 提示：该群限制了部分媒体发送权限，"
-            "建议将 Bot 设为群管理员以完整转发全部内容。"
-        )
+        return "\n⚠️ 提示：该群限制了部分媒体发送权限，建议将 Bot 设为群管理员以完整转发全部内容。"
     return "\n💡 提示：建议将 Bot 设为群管理员，避免触发慢速模式限制。"
 
 
